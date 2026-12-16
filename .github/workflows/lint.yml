@@ -6,6 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The repository default for GITHUB_TOKEN is already read. This block keeps the
+# job read-only if that default changes. The token has one use here:
+# actions/checkout reads this repository with it. That only reads, so
+# contents: read covers it.
+permissions:
+  contents: read
+
 jobs:
   checks:
     # windows-latest on purpose. These scripts target Windows PowerShell 5.1,
