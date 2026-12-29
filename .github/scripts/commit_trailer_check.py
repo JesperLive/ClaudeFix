@@ -2,7 +2,7 @@
 r"""commit_trailer_check.py -- fail a commit range that carries an AI co-author trailer.
 
 Created: 2026-10-06
-Updated: 2026-10-10 (follow-up 13b of the 2026-10-07 queue, by Jesper's two decisions of that day: a commit's findings are git's trailers judged as before together with two rules over every line of its whole message, read as %B in the same git log -z call behind a NUL of its own, so a model attribution line is refused wherever it stands, mid-body, alone in a one-paragraph message, commented out, quoted, below a scissors line or above a "---" line, its key a token after whitespace and the markers # > + - * come off; and a line where an attribution phrase, generated, created, written, built, made, authored, co-authored, coauthored or assisted then with or by, is followed within three words by a vendor name as a whole word that is no file name or path, the footer shape of a code assistant, is refused too; ai_attribution_lines and the commit-msg hook apply the same three; parse_log hands each commit's message as a fourth field and refuses a payload whose chunks do not pair; earlier the same day prompt 13 of the 2026-10-07 queue: a commit's trailers are git's own, read with git log -z and %(trailers:unfold,only) in the call that reads the range, and a message that is not yet a commit is read by git interpret-trailers --parse --unfold --no-divider, so the nine shapes git reads as a model trailer that this file passed are findings, a 0x1E byte no longer truncates a record, a key is judged with the whitespace before its colon removed, and a value opening with a non-breaking space is still judged; a forced push to the default branch whose old tip no clone holds exits 2 naming the push, and a new branch reads its head minus origin/<--default-branch> only); 2026-10-06 (the commit-msg hook's gpt- signal and plural co-author keys join AI_VENDORS and ATTRIBUTION_KEYS, so the hook can judge with this pattern without losing either; earlier the same day a "(cherry picked from commit" line continues the final trailer block, as git's own trailer parser counts it, so a model trailer that git cherry-pick -x carries over is read; earlier the same day prompt 10 of the 2026-09-28 tools queue: new; the trailer pattern moved here verbatim from cowork_util.py's audit-commit-trailer section, so that gate and every repo's CI judge a message with one copy of it)
+Updated: 2026-12-28 (is_person: a person named Claude or Devin is not read as the tool, and two messages are corrected); 2026-10-10 (follow-up 13b of the 2026-10-07 queue, by Jesper's two decisions of that day: a commit's findings are git's trailers judged as before together with two rules over every line of its whole message, read as %B in the same git log -z call behind a NUL of its own, so a model attribution line is refused wherever it stands, mid-body, alone in a one-paragraph message, commented out, quoted, below a scissors line or above a "---" line, its key a token after whitespace and the markers # > + - * come off; and a line where an attribution phrase, generated, created, written, built, made, authored, co-authored, coauthored or assisted then with or by, is followed within three words by a vendor name as a whole word that is no file name or path, the footer shape of a code assistant, is refused too; ai_attribution_lines and the commit-msg hook apply the same three; parse_log hands each commit's message as a fourth field and refuses a payload whose chunks do not pair; earlier the same day prompt 13 of the 2026-10-07 queue: a commit's trailers are git's own, read with git log -z and %(trailers:unfold,only) in the call that reads the range, and a message that is not yet a commit is read by git interpret-trailers --parse --unfold --no-divider, so the nine shapes git reads as a model trailer that this file passed are findings, a 0x1E byte no longer truncates a record, a key is judged with the whitespace before its colon removed, and a value opening with a non-breaking space is still judged; a forced push to the default branch whose old tip no clone holds exits 2 naming the push, and a new branch reads its head minus origin/<--default-branch> only); 2026-10-06 (the commit-msg hook's gpt- signal and plural co-author keys join AI_VENDORS and ATTRIBUTION_KEYS, so the hook can judge with this pattern without losing either; earlier the same day a "(cherry picked from commit" line continues the final trailer block, as git's own trailer parser counts it, so a model trailer that git cherry-pick -x carries over is read; earlier the same day prompt 10 of the 2026-09-28 tools queue: new; the trailer pattern moved here verbatim from cowork_util.py's audit-commit-trailer section, so that gate and every repo's CI judge a message with one copy of it)
 
 Usage, as every repo's .github/workflows/commit-trailer.yml runs it:
 
@@ -128,6 +128,35 @@ AI_MEASURED = ("anthropic", "claude")
 # repos, 3487 commits: it adds no finding.
 AI_VENDORS = ("openai", "chatgpt", "copilot", "gemini", "codex", "devin", "aider", "gpt-")
 
+# TWO SIGNALS ARE ALSO GIVEN NAMES, since 2026-12-28. "Co-authored-by: Claude
+# Dupont", "Signed-off-by: Devin Smith" and "Reviewed-by: Jean-Claude Petit" each
+# failed the check until that day. is_person reads the name in front of the
+# address, and these lists hold what keeps such a name an AI tool's: a word that
+# belongs to a product, a key that says how the change was made rather than who
+# made it, and an address that no person has. hooks/commit-msg carries the same
+# lists and the same rule.
+PERSON_NAMES = ("claude", "devin")
+PRODUCT_WORDS = (
+    "opus",
+    "sonnet",
+    "haiku",
+    "fable",
+    "mythos",
+    "instant",
+    "code",
+    "ai",
+    "agent",
+    "assistant",
+    "bot",
+    "cli",
+    "desktop",
+    "cowork",
+    "model",
+    "integration",
+)
+TOOL_KEY_WORDS = ("generated", "created", "written", "built", "made", "assisted")
+TOOL_ADDRESS_MARKS = ("[bot]", "noreply@", "no-reply@", "devin-ai", "claude-code")
+
 # WHICH LINES ARE TRAILERS IS GIT'S ANSWER, NOT THIS FILE'S, since 2026-10-10.
 # Until then a KEY_RE here, ^[A-Za-z][A-Za-z0-9-]*:[ \t]*\S, decided which lines
 # extended the final block, and three of the nine shapes git reads as a model
@@ -247,7 +276,7 @@ def is_attribution(line):
 def trailer_value(line):
     """The part of a trailer line after its FIRST colon, lowercased and stripped.
 
-    The KEY is deliberately not tested. `Co-Authored-By` carries no signal in
+    The KEY is deliberately not searched for a signal. `Co-Authored-By` carries no signal in
     either direction, and testing it would make the gate fire on a human
     co-author whose surname happened to collide with a vendor literal.
     """
@@ -255,9 +284,47 @@ def trailer_value(line):
     return value.strip().lower()
 
 
-def signals(value_lower):
-    """Every signal literal present in `value_lower`, measured set first."""
-    return [s for s in (*AI_MEASURED, *AI_VENDORS) if s in value_lower]
+# WHAT NO PERSON'S NAME HOLDS: a digit, a bracket, a list comma or any other sign
+# but the hyphen, the apostrophe and the full stop.
+_NOT_A_NAME_RE = re.compile(r"[]0-9()[{}@,;:/\\&+*_|#!?=]")
+
+
+def is_person(line, name):
+    """True when `name`, one of PERSON_NAMES, is a person's given name in the trailer `line`.
+
+    The words in front of the address decide, split at spaces and hyphens. `name`
+    must be a whole word there and stand once, with at least one other word that
+    opens with a capital letter (a surname, or the "Jean" of Jean-Claude), and no
+    word may be one of PRODUCT_WORDS. A bare "Claude" or "Devin" therefore stays
+    a finding: nothing in it tells the person from the tool. A key of
+    TOOL_KEY_WORDS, or one ending in "-with", names a tool and never a person.
+    A second mention after the address, or an address holding one of
+    TOOL_ADDRESS_MARKS, is the tool as well.
+
+    ONLY A TRAILER is read this way. The sentence rule (sentence_finding) has no
+    key and no address to tell the two apart, so it still reads the name as the
+    tool's.
+    """
+    key = trailer_key(_LEAD_RE.sub("", line, count=1))
+    if key.endswith("-with") or key.startswith(TOOL_KEY_WORDS):
+        return False
+    who, _sep, rest = line.partition(":")[2].partition("<")
+    address, _sep, after = rest.lower().partition(">")
+    if name in after or any(mark in address for mark in TOOL_ADDRESS_MARKS):
+        return False
+    if _NOT_A_NAME_RE.search(who) or who.lower().count(name) != 1:
+        return False
+    words = [w for w in re.split(r"[ \t-]+", who) if w]
+    low = [w.lower() for w in words]
+    if name not in low or any(w in PRODUCT_WORDS for w in low):
+        return False
+    return any(w.lower() != name and not re.match(r"[a-z.']", w) for w in words)
+
+
+def signals(line):
+    """Every signal literal in the value of the trailer `line`, measured set first, a person's given name left out."""
+    value = trailer_value(line)
+    return [s for s in (*AI_MEASURED, *AI_VENDORS) if s in value and not (s in PERSON_NAMES and is_person(line, s))]
 
 
 def trailer_findings(trailers):
@@ -282,10 +349,9 @@ def trailer_findings(trailers):
             continue
         if not is_attribution(line):
             continue
-        value = trailer_value(line)
-        hits = signals(value)
+        hits = signals(line)
         if hits:
-            found.append((line, value, hits))
+            found.append((line, trailer_value(line), hits))
     return found
 
 
@@ -332,9 +398,8 @@ def attribution_line(line):
         return None
     if not is_attribution(text):
         return None
-    value = trailer_value(text)
-    hits = signals(value)
-    return (line.strip(), value, hits) if hits else None
+    hits = signals(text)
+    return (line.strip(), trailer_value(text), hits) if hits else None
 
 
 # THE PHRASE, as a pattern: a word of ATTRIBUTION_PHRASE_WORDS, a run of spaces
@@ -644,8 +709,8 @@ def range_revisions(repo, base, head, ref="", remote="origin", forced=False, def
         if default_branch and _branch_of(ref) == default_branch:
             raise RangeError(
                 "a FORCED push of the default branch %s replaced %s with %s, and no clone holds the old tip, so "
-                "what the push removed and what it brought cannot be told apart. Read as a new branch it would "
-                "be the branch's whole history, which this check never reads. Compare the old and the new tip "
+                "what the push removed and what it brought cannot be told apart. This check reads the whole "
+                "history of a default branch only on the push that creates it. Compare the old and the new tip "
                 "by hand, and re-run this job once the old tip is fetched or the push is reverted"
                 % (default_branch, base, head_full)
             ) from None
@@ -807,7 +872,7 @@ def run(argv=None):
             for line, _value, sig in hits:
                 out.append("    %s    [signal: %s]" % (_ascii(line.strip()), ",".join(sig)))
         out.append("FAIL -- %d of %d commit(s) in range carry an AI co-author trailer." % (len(findings), len(commits)))
-        out.append("  The trailer is banned on every surface by the decision of 2026-09-18. Reword each")
+        out.append("  This repository accepts no trailer that names an AI tool as an author. Reword each")
         out.append("  message above before the branch is merged. A commit already on a shared branch is")
         out.append("  history, and rewriting it is the repository owner's decision, not this check's.")
         print("\n".join(out))
